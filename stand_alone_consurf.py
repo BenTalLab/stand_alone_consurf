@@ -813,6 +813,8 @@ class cifParser:
         
         # find the portion of the file that contains the seqres
         SEQRES_string = ""
+        MODRES_string = ""
+        local_modres = {}
         SEQRES_string_found = False
         in_fasta = False
         fas_pos = 0
@@ -847,7 +849,7 @@ class cifParser:
                 # we reached the atoms
                 break
 
-            if re.match(r'^_entity_poly.entity_id', line):
+            if re.match(r'^_entity_poly.', line):
 
                 while line != "":
 
@@ -860,7 +862,7 @@ class cifParser:
                     if '#' in line:
 
                         # end of _entity_poly.entity_id
-                        SEQRES_string_found = True
+                        #SEQRES_string_found = True
                         break
 
                     elif in_fasta:
@@ -873,11 +875,24 @@ class cifParser:
                         SEQRES_string += line
 
                     line = CIF.readline()
+                    
+            if re.match(r'^_pdbx_struct_mod_residue.', line):
+                
+                while line != "":
+                    
+                    if '#' in line:
+                        
+                        break
+                    
+                    MODRES_string += line
+                    line = CIF.readline()
 
+
+            """
             if SEQRES_string_found:
 
                 break
-
+            """
             line = CIF.readline()
 
         if re.match(r'^_entity_poly.entity_id\s+1', SEQRES_string):
@@ -915,7 +930,64 @@ class cifParser:
                     if chain == query_chain:
 
                         self.SEQRES = words[4]
+                        
+        if MODRES_string != "":
+            
+            i = 0
+            res_column = 0
+            pos_column = 0
+            mod_column = 0
+            chain_column = 0
+            modres_lines = MODRES_string.split('\n')
+            for modres_line in modres_lines:
+                
+                if not "_pdbx_struct_mod_residue." in modres_line:
                     
+                    words = modres_line.split()
+                    num_columns = len(words)
+                    if num_columns > res_column and num_columns > pos_column  and num_columns > mod_column:
+                        
+                        res = words[res_column]
+                        pos = int(words[pos_column])
+                        mod = words[mod_column]
+                        chain = words[chain_column] 
+                        if not chain in local_modres:
+                            
+                            local_modres[chain] = {}
+                            
+                        local_modres[chain][pos] = [res, mod]
+    
+                elif "_pdbx_struct_mod_residue.auth_comp_id" in modres_line:
+                    
+                    res_column = i
+                    
+                elif res_column == 0 and "_pdbx_struct_mod_residue.label_comp_id" in modres_line:
+                    
+                    res_column = i
+                    
+                elif "_pdbx_struct_mod_residue.auth_seq_id" in modres_line:
+                    
+                    pos_column = i
+                    
+                elif pos_column == 0 and "_pdbx_struct_mod_residue.label_seq_id" in modres_line:
+                    
+                    pos_column = i
+                    
+                elif "_pdbx_struct_mod_residue.auth_asym_id" in modres_line:
+                    
+                    chain_column = i
+                    
+                elif chain_column == 0 and "_pdbx_struct_mod_residue.label_asym_id" in modres_line:
+                    
+                    chain_column = i
+                    
+                elif "_pdbx_struct_mod_residue.parent_comp_id" in modres_line:
+                    
+                    mod_column = i
+                    
+                i += 1
+                
+        #LOG.write("\n%s\n" %(str(local_modres)))         
         number_of_columns = 0
         # we find which columns has what value
         auth_seq_id_column = 0
@@ -1036,7 +1108,11 @@ class cifParser:
                 hetatm_withoutX = ""
                     
                 # convert residue to one letter
-                if res in conversion_table:
+                if chain in local_modres and pos in local_modres[chain] and res == local_modres[chain][pos][0] and local_modres[chain][pos][1] in conversion_table:
+                    
+                    oneLetter = conversion_table[local_modres[chain][pos][1]]
+                    
+                elif res in conversion_table:
                     
                     oneLetter = conversion_table[res]
                     
@@ -1134,7 +1210,11 @@ class cifParser:
 
                     
                 # convert residue to one letter
-                if res in conversion_table:
+                if chain in local_modres and pos in local_modres[chain] and res == local_modres[chain][pos][0] and local_modres[chain][pos][1] in conversion_table:
+                    
+                    oneLetter = conversion_table[local_modres[chain][pos][1]]
+                    
+                elif res in conversion_table:
                     
                     oneLetter = conversion_table[res]
                     
@@ -1251,6 +1331,13 @@ class cifParser:
     def get_positions(self):
         
         return self.positions
+
+
+
+
+
+
+
 
 
     
@@ -1448,10 +1535,6 @@ def check_validity_tree_file(nodes):
 
     #return nodes
 
-
-
-
-    
 def get_query_seq_in_MSA():
     
     # returns the query sequence with gaps as it's in the MSA
@@ -1468,23 +1551,24 @@ def get_query_seq_in_MSA():
     line = FASTA.readline()
     while line != "":
         
-        first_word = line.split()[0]
+        line = line.strip()
         if found:
             
-            if first_word[0] == '>':
+            if line[0] == '>':
                 
                 break
             
             else:
                 
-                seq += first_word
+                seq += line
                 
-        elif first_word == ">"  + vars['msa_SEQNAME']:
+        elif line == ">"  + vars['msa_SEQNAME']:
                 
                 found = True
             
         line = FASTA.readline()   
         
+    #LOG.write("\n>%s\n%s\n" %(vars['msa_SEQNAME'], seq))
     FASTA.close()
     return seq
     
@@ -2113,46 +2197,48 @@ def replace_TmpFactor_Consurf_Scores_CIF(atom_grades, query_chain, pdb_file, pre
 
 def add_remark():
     
-    remark = """REMARK 999
-REMARK 999 This file has been modified by ConSurf. 
-REMARK 999 Publications: https://pubmed.ncbi.nlm.nih.gov/?term=consurf
-REMARK 999 https://consurf.tau.ac.il    https://consurfdb.tau.ac.il 
-REMARK 999 https://colab.research.google.com/drive/1PhDXX7k12oUsV6T_xkXC3Rm9R99e7tHz
-REMARK 999 
-REMARK 999 B-factor/temperature values have been replaced by conservation grades
-REMARK 999 1.0 (variable) to 9.0 (conserved), or 10.0 when the MSA had insufficient
-REMARK 999 data for a reliable grade.
-REMARK 999
-REMARK 999 Chain %s was processed
-""" %(form['PDB_chain'])
+    remark = """REMARK 998  
+REMARK 998   This file has been modified by ConSurf. 
+REMARK 998   Publications: https://pubmed.ncbi.nlm.nih.gov/?term=consurf
+REMARK 998   https://consurf.tau.ac.il    https://consurfdb.tau.ac.il 
+REMARK 998   https://colab.research.google.com/drive/1PhDXX7k12oUsV6T_xkXC3Rm9R99e7tHz
+REMARK 998       
+REMARK 998   Date job processed: %s
+REMARK 998         
+REMARK 998   B-factor/temperature values have been replaced by conservation grades
+REMARK 998   1.0 (variable) to 9.0 (conserved), or 10.0 when the MSA had insufficient
+REMARK 998   data for a reliable grade.
+REMARK 998  
+REMARK 998   Chain %s was processed
+""" %(vars['date'], form['PDB_chain'])
 
     if vars['running_mode'] == "_mode_pdb_no_msa" or vars['running_mode'] == "_mode_no_pdb_no_msa":
         
-        remark += """REMARK 999 %s E value: %s
-REMARK 999 %s Database: %s
-REMARK 999 %s Iterations: %s
-REMARK 999 Maximum sequence identity: %s%%
-REMARK 999 Minimum sequence identity: %s%%
-REMARK 999 Unique sequences found: %s
-REMARK 999 Sequences used in MSA: %s
-REMARK 999 MSA Algorithm: %s
+        remark += """REMARK 998   %s E value: %s
+REMARK 998   %s Database: %s
+REMARK 998   %s Iterations: %s
+REMARK 998   Maximum sequence identity: %s%%
+REMARK 998   Minimum sequence identity: %s%%
+REMARK 998   Unique sequences found: %s
+REMARK 998   Sequences used in MSA: %s
+REMARK 998   MSA Algorithm: %s
 """ %(form['Homolog_search_algorithm'], form['E_VALUE'], form['Homolog_search_algorithm'], vars['protein_db'], form['Homolog_search_algorithm'], form['ITERATIONS'], form['MIN_IDENTITY'], vars['hit_redundancy'], vars['unique_seqs'], vars['final_number_of_homologoues'], form['MSAprogram'])
 
         if form['best_uniform_sequences'] == "best":
             
-            remark += "REMARK 999 MSA sequences closest to the query were chosen\n"
+            remark += "REMARK 998   MSA sequences closest to the query were chosen\n"
             
         else:
             
-            remark += "REMARK 999 MSA sequences were Sampled across all unique sequences found\n"
+            remark += "REMARK 998   MSA sequences were Sampled across all unique sequences found\n"
             
     if form['ALGORITHM'] == "Bayes":
         
-        remark += "REMARK 999 Rate4site Algorithm: Bayesian\n"
+        remark += "REMARK 998   Rate4site Algorithm: Bayesian\n"
         
     else:
         
-        remark += "REMARK 999 Rate4site Algorithm: Maximum likelihood\n"
+        remark += "REMARK 998   Rate4site Algorithm: Maximum likelihood\n"
         
     if form['SUB_MATRIX'] == "JC_Nuc":
         
@@ -2162,9 +2248,9 @@ REMARK 999 MSA Algorithm: %s
         
         substitution_model = form['SUB_MATRIX']
         
-    remark += """REMARK 999 Substitution model: %s
-REMARK 999 MSA Average Pairwise Distance (APD): %.2f
-REMARK 999 
+    remark += """REMARK 998   Substitution model: %s
+REMARK 998   MSA Average Pairwise Distance (APD): %.2f
+REMARK 998   
 """ %(substitution_model, float(vars['Average pairwise distance']))
             
     return remark
@@ -2282,7 +2368,18 @@ def replace_TmpFactor_Consurf_Scores_PDB(atom_grades, query_chain, pdb_file, pre
 
             if not remark_added:
                 
-                if line.startswith("REMARK"):
+                if line.startswith("REMARK 999"):
+
+                    remark = add_remark()
+                    GRADES.write(remark)
+                    SCORES.write(remark)
+                    if vars['insufficient_data']:
+    
+                        GRADES_ISD.write(remark)
+                                
+                    remark_added = True  
+                    
+                elif line.startswith("REMARK"):
                     
                     remark_found = True
                     
