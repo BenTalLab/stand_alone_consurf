@@ -1121,9 +1121,9 @@ class cifParser:
                 hetatm_withoutX = ""
                     
                 # convert residue to one letter
-                if chain in local_modres and pos in local_modres[chain] and res == local_modres[chain][pos][0] and local_modres[chain][pos][1] in conversion_table:
+                if chain in local_modres and res in local_modres[chain] and local_modres[chain][res] in conversion_table:
                     
-                    oneLetter = conversion_table[local_modres[chain][pos][1]]
+                    oneLetter = conversion_table[local_modres[chain][res]]
                     
                 elif res in conversion_table:
                     
@@ -1230,9 +1230,9 @@ class cifParser:
 
                     
                 # convert residue to one letter
-                if chain in local_modres and pos in local_modres[chain] and res == local_modres[chain][pos][0] and local_modres[chain][pos][1] in conversion_table:
+                if chain in local_modres and res in local_modres[chain] and local_modres[chain][res] in conversion_table:
                     
-                    oneLetter = conversion_table[local_modres[chain][pos][1]]
+                    oneLetter = conversion_table[local_modres[chain][res]]
                     
                 elif res in conversion_table:
                     
@@ -2206,17 +2206,22 @@ def replace_TmpFactor_Consurf_Scores_CIF(atom_grades, query_chain, pdb_file, pre
     GRADES.close()
     SCORES.close()	
 	
+    vars['zip_list'].append(pdb_with_grades)
+    vars['zip_list'].append(pdb_with_scores)
+
     if vars['insufficient_data']:
         
         GRADES_ISD.close()
 		
-        create_chimera(pdb_with_grades_isd, prefix)
-        create_pymol(pdb_with_grades_isd, prefix)
+        vars['zip_list'].append(pdb_with_grades_isd)
+
+        create_chimera(pdb_with_grades_isd, prefix + "_")
+        create_pymol(pdb_with_grades_isd, prefix + "_")
     
     else:
         
-        create_chimera(pdb_with_grades, prefix)
-        create_pymol(pdb_with_grades, prefix)
+        create_chimera(pdb_with_grades, prefix + "_")
+        create_pymol(pdb_with_grades, prefix + "_")
 
 
 def add_remark():
